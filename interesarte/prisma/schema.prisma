@@ -1,0 +1,181 @@
+// Schema de Prisma — InteresArte
+// Fuente de verdad de modelo de datos: docs/architecture.md (sección 3)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────
+
+/// Tipo de operación de la propiedad
+enum OperationType {
+  VENTA
+  ALQUILER
+}
+
+/// Tipo de inmueble
+enum PropertyType {
+  CASA
+  DEPARTAMENTO
+  TERRENO
+  OFICINA
+  LOCAL_COMERCIAL
+  OTRO
+}
+
+/// Estado de publicación de la propiedad
+enum PropertyStatus {
+  BORRADOR
+  ACTIVA
+  RESERVADA
+  VENDIDA
+  ALQUILADA
+  INACTIVA
+}
+
+/// Moneda del precio
+enum Currency {
+  PEN
+  USD
+}
+
+/// Origen del lead (form / whatsapp_click / futuro social — Fase 3)
+enum LeadSource {
+  FORM
+  WHATSAPP_CLICK
+  SOCIAL
+}
+
+/// Estado de gestión del lead
+enum LeadStatus {
+  NUEVO
+  CONTACTADO
+  EN_SEGUIMIENTO
+  CERRADO
+  DESCARTADO
+}
+
+// ─── Modelos ──────────────────────────────────────────────────────────────
+
+model Property {
+  id            String         @id @default(cuid())
+  title         String
+  description   String
+  slug          String         @unique
+  operationType OperationType
+  propertyType  PropertyType
+  status        PropertyStatus @default(BORRADOR)
+  price         Decimal        @db.Decimal(12, 2)
+  currency      Currency       @default(USD)
+
+  // Ubicación (Lima)
+  district      String
+  address       String?
+  latitude      Float?
+  longitude     Float?
+
+  // Atributos principales
+  areaM2        Float?
+  bedrooms      Int?
+  bathrooms     Int?
+
+  /// Atributos flexibles adicionales (cochera, pisos, antigüedad, etc.)
+  extraAttributes Json?
+
+  images    PropertyImage[]
+  leads     Lead[]
+  pageViews PageView[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([district])
+  @@index([operationType, propertyType])
+}
+
+model PropertyImage {
+  id         String  @id @default(cuid())
+  url        String
+  order      Int     @default(0)
+  isMain     Boolean @default(false)
+  altText    String?
+
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([propertyId])
+}
+
+model Lead {
+  id      String     @id @default(cuid())
+  name    String
+  phone   String
+  email   String?
+  message String?
+  source  LeadSource @default(FORM)
+  status  LeadStatus @default(NUEVO)
+
+  propertyId String?
+  property   Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([status])
+  @@index([propertyId])
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  role         String   @default("admin")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model PageView {
+  id       String  @id @default(cuid())
+  referrer String?
+
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([propertyId, createdAt])
+}
+
+model WeeklyReport {
+  id         String    @id @default(cuid())
+  startDate  DateTime
+  endDate    DateTime
+  /// Métricas agregadas (sesiones GA4, propiedades más vistas, leads, etc.)
+  metrics    Json
+  sentAt     DateTime?
+  recipients String[]
+
+  createdAt DateTime @default(now())
+
+  @@index([startDate, endDate])
+}
+
+// ─── Fase 3 (reservado, NO implementar todavía) ──────────────────────────
+// model SocialPost {
+//   id           String   @id @default(cuid())
+//   propertyId   String
+//   property     Property @relation(fields: [propertyId], references: [id])
+//   platform     String   // facebook | instagram
+//   status       String   // pendiente | programado | publicado
+//   content      String
+//   scheduledAt  DateTime?
+//   publishedAt  DateTime?
+//   createdAt    DateTime @default(now())
+// }
